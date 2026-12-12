@@ -1,0 +1,64 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ducksupport"
+version = "0.1.0"
+description = "DuckDB 2.0 spatial contract guardrails, barrier-constrained areal/dasymetric/pycnophylactic interpolation, and MAUP sensitivity auditing."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [
+    { name = "@Charles-delapore" }
+]
+keywords = [
+    "geospatial",
+    "duckdb",
+    "geoparquet",
+    "areal-interpolation",
+    "dasymetric",
+    "pycnophylactic",
+    "maup",
+    "change-of-support",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: GIS",
+]
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.13",
+    "pandas>=2.2",
+    "geopandas>=1.0",
+    "shapely>=2.0",
+    "pyarrow>=18.0",
+]
+
+[project.optional-dependencies]
+duckdb = [
+    "duckdb>=2.0.0",
+]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+    "duckdb>=2.0.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/Charles-delapore/ducksupport"
+Repository = "https://github.com/Charles-delapore/ducksupport"
+Issues = "https://github.com/Charles-delapore/ducksupport/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
