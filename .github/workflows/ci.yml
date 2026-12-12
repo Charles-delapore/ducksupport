@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install package and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run unit tests (unittest & pytest)
+        run: |
+          PYTHONPATH=src python -m unittest discover -s tests -v
+          pytest -v
+
+      - name: Run micro-benchmarks smoke test
+        run: |
+          PYTHONPATH=src python benchmarks/bench_areal_and_barrier.py
+
+  duckdb-geoparquet-v2-interop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install DuckDB 2.0 + GeoPandas 1.2 interop stack
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . "duckdb>=2.0.0" "geopandas>=1.2.0"
+
+      - name: Verify DuckDB 2.0 Spatial + GeoParquet V2 roundtrip
+        run: |
+          python - << 'EOF'
+          import tempfile
+          from pathlib import Path
+          import duckdb
+          import geopandas as gpd
+          from shapely.geometry import box
+          from ducksupport import DuckArealInterpolator, verify_mass_conservation
+
+          src = gpd.GeoDataFrame(
+              {"source_id": [0, 1], "pop": [100.0, 300.0], "rate": [0.5, 0.5]},
+              geometry=[box(0, 0, 100, 100), box(100, 0, 200, 100)],
+              crs="EPSG:3857",
+          )
+          tgt = gpd.GeoDataFrame(
+              {"target_id": [0, 1]},
+              geometry=[box(0, 0, 150, 100), box(150, 0, 200, 100)],
+              crs="EPSG:3857",
+          )
+
+          interp_duck = DuckArealInterpolator(backend="duckdb")
+          interp_gpd = DuckArealInterpolator(backend="geopandas")
+          out_duck = interp_duck.interpolate(src, tgt, extensive=["pop"], intensive=["rate"])
+          out_gpd = interp_gpd.interpolate(src, tgt, extensive=["pop"], intensive=["rate"])
+
+          assert verify_mass_conservation(src, out_duck, ["pop"], rtol=1e-10).passed
+          assert abs(out_duck["pop"].sum() - out_gpd["pop"].sum()) < 1e-10
+
+          with tempfile.TemporaryDirectory() as tmp:
+              src_p = Path(tmp) / "src.parquet"
+              tgt_p = Path(tmp) / "tgt.parquet"
+              out_p = Path(tmp) / "out_v2.parquet"
+              src.to_parquet(src_p)
+              tgt.to_parquet(tgt_p)
+
+              sql = interp_duck.compile_duckdb_sql(
+                  source_table=f"read_parquet('{src_p}')",
+                  target_table=f"read_parquet('{tgt_p}')",
+                  extensive=["pop"],
+                  intensive=["rate"],
+                  output_parquet=str(out_p),
+              )
+              con = duckdb.connect(":memory:")
+              con.execute(sql)
+              con.close()
+
+              roundtrip = gpd.read_parquet(out_p)
+              assert len(roundtrip) == 2
+              assert abs(roundtrip["pop"].sum() - 400.0) < 1e-10
+          print("DuckDB 2.0 + GeoParquet V2 interop PASSED")
+          EOF
